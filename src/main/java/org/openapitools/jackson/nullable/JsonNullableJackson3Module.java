@@ -77,6 +77,10 @@ public class JsonNullableJackson3Module extends JacksonModule {
      * <p>Default is {@code false} for backwards compatibility: with the default, the
      * serialized output is byte-for-byte identical to earlier versions.
      *
+     * <p>An explicit {@code @JsonInclude(Include.ALWAYS)} on a property takes precedence
+     * over this flag and keeps that property in the output as a JSON {@code null}; other
+     * per-property inclusion settings do not override the flag.
+     *
      * @param state {@code true} to omit <code>JsonNullable</code> properties holding
      *              <code>null</code> values from the output
      * @return this module, for chaining

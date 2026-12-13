@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests for the opt-in suppression of {@code null} values during serialization,
@@ -68,6 +69,23 @@ class JsonNullableSuppressNullsTest extends ModuleTestBase {
         OptMapBean(String key, JsonNullable<?> v) {
             values = new LinkedHashMap<String, JsonNullable<?>>();
             values.put(key, v);
+        }
+    }
+
+    // explicit per-property inclusion is an escape hatch that must survive the flag
+    static class PatchBean {
+        @JsonInclude(Include.ALWAYS)
+        public JsonNullable<String> keep = JsonNullable.<String>of(null);
+
+        public JsonNullable<String> drop = JsonNullable.<String>of(null);
+    }
+
+    static class GetterAnnotatedAlwaysBean {
+        public JsonNullable<String> value = JsonNullable.<String>of(null);
+
+        @JsonInclude(Include.ALWAYS)
+        public JsonNullable<String> getValue() {
+            return value;
         }
     }
 
@@ -221,6 +239,37 @@ class JsonNullableSuppressNullsTest extends ModuleTestBase {
         // map values cannot be skipped; still written as null
         assertEquals("{\"values\":{\"key\":null}}",
                 jsonProcessor.writeValueAsString(new OptMapBean("key", JsonNullable.of(null))));
+    }
+
+    /*
+    /**********************************************************
+    /* Flag on: explicit per-property ALWAYS inclusion wins
+    /**********************************************************
+     */
+
+    @Test
+    void testFlagOnHonoursExplicitAlwaysIncludeOnField() throws Exception {
+        jsonProcessor.mapperWithModule(false, true);
+        // the explicitly annotated property is the documented escape hatch:
+        // written as null even though the flag would suppress it
+        assertEquals("{\"keep\":null}",
+                jsonProcessor.writeValueAsString(new PatchBean()));
+    }
+
+    @Test
+    void testFlagOnHonoursExplicitAlwaysIncludeOnGetter() throws Exception {
+        jsonProcessor.mapperWithModule(false, true);
+        assertEquals("{\"value\":null}",
+                jsonProcessor.writeValueAsString(new GetterAnnotatedAlwaysBean()));
+    }
+
+    @Test
+    void testFlagOffExplicitAlwaysIncludeUnchanged() throws Exception {
+        jsonProcessor.mapperWithModule(false);
+        // both properties written as null; property order differs between Jackson 2 and Jackson 3
+        String json = jsonProcessor.writeValueAsString(new PatchBean());
+        assertTrue(json.contains("\"keep\":null"), json);
+        assertTrue(json.contains("\"drop\":null"), json);
     }
 
     /*

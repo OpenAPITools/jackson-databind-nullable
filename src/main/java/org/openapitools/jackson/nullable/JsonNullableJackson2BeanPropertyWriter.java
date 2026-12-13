@@ -1,5 +1,6 @@
 package org.openapitools.jackson.nullable;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.PropertyName;
 import com.fasterxml.jackson.databind.SerializerProvider;
@@ -14,6 +15,8 @@ public class JsonNullableJackson2BeanPropertyWriter extends BeanPropertyWriter
      * Whether <code>null</code> values of this property are suppressed
      * (property omitted entirely) when serializing; {@code false} keeps
      * pre-existing behavior where only {@code undefined()} is omitted.
+     * An explicit {@code @JsonInclude(Include.ALWAYS)} on the property takes
+     * precedence and keeps the property in the output.
      */
     protected final boolean _allowSuppressNulls;
 
@@ -62,10 +65,22 @@ public class JsonNullableJackson2BeanPropertyWriter extends BeanPropertyWriter
         if (JsonNullable.undefined().equals(value) || (_nullSerializer == null && value == null)) {
             return;
         }
-        if (_allowSuppressNulls && (value == null || ((JsonNullable<?>) value).isNull())) {
+        if (_allowSuppressNulls && (value == null || ((JsonNullable<?>) value).isNull())
+                && !_isExplicitAlwaysInclude()) {
             return;
         }
         super.serializeAsField(bean, jgen, prov);
+    }
+
+    /**
+     * Whether the property accessor carries an explicit
+     * {@code @JsonInclude(Include.ALWAYS)}, in which case the property is an
+     * escape hatch that keeps its {@code null} value in the output even when
+     * {@code allowSuppressNulls} is enabled.
+     */
+    private boolean _isExplicitAlwaysInclude() {
+        JsonInclude incl = getAnnotation(JsonInclude.class);
+        return incl != null && incl.value() == JsonInclude.Include.ALWAYS;
     }
 
 }

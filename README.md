@@ -116,6 +116,10 @@ Root values, array and collection elements and `Map` values cannot skip entries 
 A plain `null` reference of a `JsonNullable` property is suppressed too; non-`JsonNullable` properties are not affected.
 Deserialization is unchanged.
 
+An explicit `@JsonInclude(JsonInclude.Include.ALWAYS)` on a property takes precedence over `allowSuppressNulls`
+and keeps that property in the output as a JSON `null` — a per-property escape hatch for mixed PATCH/response models.
+Other per-property inclusion settings do not override the flag.
+
 `JsonNullable` can also be used as a `@JsonCreator` constructor parameter.
 An absent property is passed to the constructor as `JsonNullable.undefined()` rather than as `null`, so it stays distinguishable from an explicit `null`.
 
