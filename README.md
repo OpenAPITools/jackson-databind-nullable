@@ -119,6 +119,7 @@ Deserialization is unchanged.
 An explicit `@JsonInclude(JsonInclude.Include.ALWAYS)` on a property takes precedence over `allowSuppressNulls`
 and keeps that property in the output as a JSON `null` — a per-property escape hatch for mixed PATCH/response models.
 Other per-property inclusion settings do not override the flag.
+Omitting `value` in a property's `@JsonInclude` also selects `ALWAYS`: a content-only annotation such as `@JsonInclude(content = Include.NON_EMPTY)` keeps a JSON `null` under `allowSuppressNulls`, like an explicit `ALWAYS` does. Use `@JsonInclude(value = Include.USE_DEFAULTS, content = Include.NON_EMPTY)` to inherit the mapper's value inclusion and let `allowSuppressNulls` omit that null.
 
 `JsonNullable` can also be used as a `@JsonCreator` constructor parameter.
 An absent property is passed to the constructor as `JsonNullable.undefined()` rather than as `null`, so it stays distinguishable from an explicit `null`.

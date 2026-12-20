@@ -88,6 +88,15 @@ class JsonNullableSuppressNullsTest extends ModuleTestBase {
             return value;
         }
     }
+    // a content-only @JsonInclude leaves value() at its ALWAYS default, so the
+    // per-property rule sees it exactly like an explicit ALWAYS annotation
+    static class ContentOnlyBean {
+        @JsonInclude(content = Include.NON_EMPTY)
+        public JsonNullable<String> a = JsonNullable.<String>of(null);
+
+        @JsonInclude(value = Include.USE_DEFAULTS, content = Include.NON_EMPTY)
+        public JsonNullable<String> b = JsonNullable.<String>of(null);
+    }
 
     @Parameter
     JsonProcessor jsonProcessor;
@@ -261,6 +270,17 @@ class JsonNullableSuppressNullsTest extends ModuleTestBase {
         jsonProcessor.mapperWithModule(false, true);
         assertEquals("{\"value\":null}",
                 jsonProcessor.writeValueAsString(new GetterAnnotatedAlwaysBean()));
+    }
+
+    @Test
+    void testFlagOnContentOnlyIncludeAlsoSelectsAlways() throws Exception {
+        jsonProcessor.mapperWithModule(false, true);
+        // the content-only property keeps its null: omitting value() in a property
+        // @JsonInclude selects ALWAYS, so the per-property escape hatch applies to it;
+        // USE_DEFAULTS inherits the mapper value inclusion instead, so the flag
+        // suppresses that null like on any other property
+        assertEquals("{\"a\":null}",
+                jsonProcessor.writeValueAsString(new ContentOnlyBean()));
     }
 
     @Test
