@@ -230,7 +230,8 @@ public class JsonNullableJackson2Deserializer extends ReferenceTypeDeserializer<
 
     @Override
     public Object getReferenced(JsonNullable<Object> reference) {
-        return reference.get();
+        // For @JsonMerge, an undefined reference has no existing value to update.
+        return reference.orElse(null);
     }
 
     @Override
