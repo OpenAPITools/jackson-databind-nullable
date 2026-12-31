@@ -251,7 +251,7 @@ public class JsonNullable<T> implements Serializable {
      *
      * @since 0.2.8
      */
-    public JsonNullable<T> filter( Predicate<T> predicate ) {
+    public JsonNullable<T> filter( Predicate<? super T> predicate ) {
         if (predicate == null) {
             throw new NullPointerException("filter predicate is null");
         }
@@ -277,7 +277,7 @@ public class JsonNullable<T> implements Serializable {
      *
      * @since 0.2.8
      */
-    public <U> JsonNullable<U> map( Function<T, U> mapper) {
+    public <U> JsonNullable<U> map( Function<? super T, ? extends U> mapper) {
         if (mapper == null) {
             throw new NullPointerException("mapping function is null");
         }
