@@ -1,6 +1,8 @@
 package org.openapitools.jackson.nullable;
 
+import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.BeanProperty;
+import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.ser.std.ReferenceTypeSerializer;
@@ -47,6 +49,45 @@ public class JsonNullableJackson3Serializer extends ReferenceTypeSerializer<Json
         return new JsonNullableJackson3Serializer(this, _property, _valueTypeSerializer,
                 _valueSerializer, _unwrapper,
                 suppressableValue);
+    }
+
+    @Override
+    public void serialize(JsonNullable<?> ref, JsonGenerator gen, SerializationContext provider) {
+        writeFallbackName(ref, gen, provider);
+        super.serialize(ref, gen, provider);
+    }
+
+    @Override
+    public void serializeWithType(JsonNullable<?> ref, JsonGenerator gen, SerializationContext provider,
+                                  TypeSerializer typeSer) {
+        writeFallbackName(ref, gen, provider);
+        super.serializeWithType(ref, gen, provider, typeSer);
+    }
+
+    // With dynamic content the writer skips the property name before Jackson
+    // knows whether the value can unwrap. Resolve into the same cache used by
+    // ReferenceTypeSerializer and restore the name for e.g. maps and scalars.
+    private void writeFallbackName(JsonNullable<?> ref, JsonGenerator gen, SerializationContext provider) {
+        if (_unwrapper == null || _valueSerializer != null || _property == null) {
+            return;
+        }
+        Object value = ref.orElse(null);
+        if (value == null) {
+            return;
+        }
+        Class<?> raw = value.getClass();
+        ValueSerializer<Object> ser = _dynamicValueSerializers.serializerFor(raw);
+        if (ser == null) {
+            ser = _referredType.hasGenericTypes()
+                    ? provider.findPrimaryPropertySerializer(
+                            provider.constructSpecializedType(_referredType, raw), _property)
+                    : provider.findPrimaryPropertySerializer(raw, _property);
+            ser = ser.unwrappingSerializer(_unwrapper);
+            _dynamicValueSerializers = _dynamicValueSerializers.newWith(raw, ser);
+        }
+        if (!ser.isUnwrappingSerializer()) {
+            gen.writeName(_property.getName());
+        }
     }
 
     /*

@@ -130,7 +130,7 @@ In a composed constraint that carries `@Present(payload = Unwrapping.Skip.class)
 
 ## Limitations
 
-* Doesn't work with `@JsonUnwrapped`.
+* `@JsonUnwrapped` works for serialization of `JsonNullable` bean properties. Jackson flattens the child fields with the configured prefix and suffix. Both `undefined()` and `of(null)` contribute no child fields, so this representation loses the distinction between them. Values whose serializer cannot unwrap keep their property name. Deserialization of unwrapped properties remains unsupported.
 * On the module path with Java 17 or newer, nothing is registered through the Java Service loader: `ObjectMapper.findModules()` / `findAndRegisterModules()` won't find `JsonNullableModule`, Jackson 3 won't discover `JsonNullableJackson3Module`, and the `ValueExtractor` isn't picked up either. The Java 17 module descriptor declares Jackson 2, Jackson 3 and both validation APIs as optional, and service declarations for optional dependencies would fail module resolution when they are absent (see [#100](https://github.com/OpenAPITools/jackson-databind-nullable/issues/100)). Register the module explicitly instead:
   ```java
   mapper.registerModule(new JsonNullableModule());                             // Jackson 2

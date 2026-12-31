@@ -7,28 +7,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import com.fasterxml.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor;
 import com.fasterxml.jackson.databind.ser.DefaultSerializerProvider;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// TODO: Make JsonNullable work with JsonUnwrapped
-@Disabled("JsonNullable currently doesnt work with JsonUnwrapped")
 class JsonNullableUnwrappedTest extends ModuleTestBase
 {
     static class Child {
         public String name = "Bob";
-    }
-
-    static class Parent {
-        private Child child = new Child();
-
-        @JsonUnwrapped
-        public Child getChild() {
-            return child;
-        }
     }
 
     static class JsonNullableParent {
@@ -36,41 +28,104 @@ class JsonNullableUnwrappedTest extends ModuleTestBase
         public JsonNullable<Child> child = JsonNullable.of(new Child());
     }
 
-    static class Bean {
-        public String id;
-        @JsonUnwrapped(prefix="child")
-        public JsonNullable<Bean2> bean2;
+    static class Envelope {
+        public String id = "foo";
 
-        public Bean(String id, JsonNullable<Bean2> bean2) {
-            this.id = id;
-            this.bean2 = bean2;
-        }
+        @JsonUnwrapped(prefix = "outer.", suffix = ".end")
+        public JsonNullable<JsonNullableParent> parent = JsonNullable.of(new JsonNullableParent());
     }
 
-    static class Bean2 {
-        public String name;
+    static class Dynamic {
+        @JsonUnwrapped(prefix = "child.")
+        public JsonNullable<Object> value;
     }
 
-    @Test
-    void testUntypedWithJsonNullablesNotNulls() throws Exception {
-        final ObjectMapper mapper = mapperWithJackson2Module();
-        String jsonExp = aposToQuotes("{'XX.name':'Bob'}");
-        String jsonAct = mapper.writeValueAsString(new JsonNullableParent());
-        assertEquals(jsonExp, jsonAct);
+    static class Counts {
+        @JsonUnwrapped
+        public JsonNullable<Map<String, Integer>> counts = JsonNullable.of(Map.of("one", 1));
     }
 
-    // for [datatype-jdk8#20]
-    @Test
-    void testShouldSerializeUnwrappedJsonNullable() throws Exception {
-        final ObjectMapper mapper = mapperWithJackson2Module();
+    static class Scalar {
+        @JsonUnwrapped
+        public JsonNullable<String> value = JsonNullable.undefined();
+    }
 
-        assertEquals("{\"id\":\"foo\"}",
-                mapper.writeValueAsString(new Bean("foo", JsonNullable.<Bean2>undefined())));
+    static class DisabledUnwrapping {
+        @JsonUnwrapped(enabled = false)
+        public JsonNullable<Child> child = JsonNullable.of(new Child());
+    }
+
+    @ParameterizedTest
+    @MethodSource("jsonProcessors")
+    void unwrapsPresentValueWithPrefix(JsonProcessor processor) throws Exception {
+        processor.mapperWithModule();
+        assertEquals(aposToQuotes("{'XX.name':'Bob'}"),
+                processor.writeValueAsString(new JsonNullableParent()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("jsonProcessors")
+    void omitsMissingAndNullUnwrappedValues(JsonProcessor processor) throws Exception {
+        processor.mapperWithModule();
+        JsonNullableParent parent = new JsonNullableParent();
+        parent.child = JsonNullable.undefined();
+        assertEquals("{}", processor.writeValueAsString(parent));
+        parent.child = JsonNullable.ofNull();
+        assertEquals("{}", processor.writeValueAsString(parent));
+        parent.child = null;
+        assertEquals("{}", processor.writeValueAsString(parent));
+    }
+
+    @ParameterizedTest
+    @MethodSource("jsonProcessors")
+    void composesNameTransformersAndPreservesSiblings(JsonProcessor processor) throws Exception {
+        processor.mapperWithModule();
+        Envelope envelope = new Envelope();
+        String json = processor.writeValueAsString(envelope);
+        assertEquals(Map.of("id", "foo", "outer.XX.name.end", "Bob"), processor.readValue(json, Map.class));
+        envelope.parent = JsonNullable.undefined();
+        assertEquals(aposToQuotes("{'id':'foo'}"), processor.writeValueAsString(envelope));
+    }
+
+    @ParameterizedTest
+    @MethodSource("jsonProcessors")
+    void keepsNestedPropertyWhenUnwrappingIsDisabled(JsonProcessor processor) throws Exception {
+        processor.mapperWithModule();
+        assertEquals(aposToQuotes("{'child':{'name':'Bob'}}"),
+                processor.writeValueAsString(new DisabledUnwrapping()));
+    }
+
+    // A scalar serializer cannot unwrap. The nullable writer must still omit undefined().
+    @ParameterizedTest
+    @MethodSource("jsonProcessors")
+    void preservesUndefinedWhenSerializerCannotUnwrap(JsonProcessor processor) throws Exception {
+        processor.mapperWithModule();
+        Scalar bean = new Scalar();
+        assertEquals("{}", processor.writeValueAsString(bean));
+        bean.value = JsonNullable.of("Bob");
+        assertEquals(aposToQuotes("{'value':'Bob'}"), processor.writeValueAsString(bean));
+    }
+
+    @ParameterizedTest
+    @MethodSource("jsonProcessors")
+    void fallsBackToNamedPropertiesForNonUnwrappingSerializers(JsonProcessor processor) throws Exception {
+        processor.mapperWithModule();
+        assertEquals(aposToQuotes("{'counts':{'one':1}}"), processor.writeValueAsString(new Counts()));
+
+        Dynamic bean = new Dynamic();
+        bean.value = JsonNullable.of(new Child());
+        assertEquals(aposToQuotes("{'child.name':'Bob'}"), processor.writeValueAsString(bean));
+        bean.value = JsonNullable.of("Bob");
+        assertEquals(aposToQuotes("{'value':'Bob'}"), processor.writeValueAsString(bean));
+        bean.value = JsonNullable.of(List.of(1));
+        assertEquals(aposToQuotes("{'value':[1]}"), processor.writeValueAsString(bean));
+        bean.value = JsonNullable.of(new Child());
+        assertEquals(aposToQuotes("{'child.name':'Bob'}"), processor.writeValueAsString(bean));
     }
 
     // for [datatype-jdk8#26]
     @Test
-    void testPropogatePrefixToSchema() throws Exception {
+    void propagatesPrefixToJackson2Schema() throws Exception {
         final ObjectMapper mapper = mapperWithJackson2Module();
 
         final AtomicReference<String> propertyName = new AtomicReference<String>();
@@ -86,6 +141,25 @@ class JsonNullableUnwrappedTest extends ModuleTestBase
             }
         });
 
+        assertEquals("XX.name", propertyName.get());
+    }
+
+    @Test
+    void propagatesPrefixToJackson3Schema() {
+        AtomicReference<String> propertyName = new AtomicReference<>();
+        mapperWithJackson3Module().acceptJsonFormatVisitor(JsonNullableParent.class,
+                new tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper.Base() {
+                    @Override
+                    public tools.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor expectObjectFormat(
+                            tools.jackson.databind.JavaType type) {
+                        return new tools.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor.Base(getContext()) {
+                            @Override
+                            public void optionalProperty(tools.jackson.databind.BeanProperty prop) {
+                                propertyName.set(prop.getName());
+                            }
+                        };
+                    }
+                });
         assertEquals("XX.name", propertyName.get());
     }
 }
